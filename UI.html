@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Farm Pro Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'farm-green': '#2ECC71',
+                        'farm-dark': '#1A1A1A',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* กราฟิกวงกลมสำหรับเกจ์วัดแบบง่าย */
+        .gauge {
+            position: relative;
+            width: 150px; height: 150px;
+            border-radius: 50%;
+            background: conic-gradient(#2ECC71 var(--value), #333 0);
+            display: flex; justify-content: center; align-items: center;
+        }
+        .gauge::after {
+            content: "";
+            position: absolute;
+            width: 130px; height: 130px;
+            background: #1A1A1A;
+            border-radius: 50%;
+        }
+        .gauge-value {
+            position: relative; z-index: 10;
+            font-size: 2.5rem; font-weight: bold;
+        }
+    </style>
+</head>
+<body class="bg-farm-dark text-white font-sans antialiased p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="flex justify-between items-center mb-10 pb-4 border-b border-gray-800">
+            <div class="flex items-center gap-3">
+                <span class="text-4xl">🌱</span>
+                <h1 class="text-3xl font-extrabold text-white">SMART FARM <span class="text-farm-green">PRO</span></h1>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="status-icon" class="w-3 h-3 rounded-full bg-red-500"></span>
+                <span id="status-text" class="text-sm text-gray-400">กำลังเชื่อมต่อ...</span>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+            
+            <div class="xl:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
+                
+                <div class="bg-gray-900 p-8 rounded-3xl border border-gray-800 flex flex-col items-center justify-center shadow-2xl">
+                    <p class="text-gray-400 text-sm uppercase tracking-wider mb-4">อุณหภูมิอากาศ</p>
+                    <div class="gauge" style="--value: 0%;">
+                        <span id="temp" class="gauge-value text-white">--</span>
+                        <span class="text-gray-500 absolute bottom-10 z-10">°C</span>
+                    </div>
+                </div>
+
+                <div class="bg-gray-900 p-8 rounded-3xl border border-gray-800 flex flex-col items-center justify-center shadow-2xl border-t-4 border-t-farm-green">
+                    <p class="text-gray-400 text-sm uppercase tracking-wider mb-4">ความชื้นในดิน</p>
+                    <div class="gauge" id="soil-gauge" style="--value: 0%;">
+                        <span id="soil" class="gauge-value text-white">--</span>
+                        <span class="text-gray-500 absolute bottom-10 z-10">%</span>
+                    </div>
+                </div>
+
+                <div class="bg-gray-900 p-6 rounded-3xl border border-gray-800 shadow-xl md:col-span-2">
+                    <p class="text-gray-400 text-sm uppercase tracking-wider mb-1">ความชื้นอากาศ</p>
+                    <div class="flex items-baseline gap-2">
+                        <span id="hum" class="text-6xl font-black text-blue-400">--</span>
+                        <span class="text-2xl text-gray-600">%RH</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-gray-900 p-8 rounded-3xl border border-gray-800 shadow-2xl">
+                <h3 class="text-xl font-bold mb-6 flex items-center gap-2">
+                    <span class="text-2xl">🔌</span> ควบคุมอุปกรณ์
+                </h3>
+                
+                <div class="space-y-4">
+                    <button onclick="toggleRelay(1)" id="btn1" class="w-full flex justify-between items-center p-5 rounded-2xl bg-gray-800 hover:bg-gray-700 transition-all border border-gray-700">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">💧</span> Pump 1 (รดน้ำหลัก)
+                        </div>
+                        <span id="state1" class="font-bold text-red-500">OFF</span>
+                    </button>
+
+                    <button onclick="toggleRelay(2)" id="btn2" class="w-full flex justify-between items-center p-5 rounded-2xl bg-gray-800 hover:bg-gray-700 transition-all border border-gray-700">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">🌬️</span> Fan 1 (ระบายอากาศ)
+                        </div>
+                        <span id="state2" class="font-bold text-red-500">OFF</span>
+                    </button>
+                    
+                    <button onclick="toggleRelay(3)" id="btn3" class="w-full flex justify-between items-center p-5 rounded-2xl bg-gray-800 hover:bg-gray-700 transition-all border border-gray-700">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">💡</span> Light 1 (แสงสว่าง)
+                        </div>
+                        <span id="state3" class="font-bold text-red-500">OFF</span>
+                    </button>
+                    
+                    <button onclick="toggleRelay(4)" id="btn4" class="w-full flex justify-between items-center p-5 rounded-2xl bg-gray-800 hover:bg-gray-700 transition-all border border-gray-700">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">🛡️</span> Security (ระบบกันขโมย)
+                        </div>
+                        <span id="state4" class="font-bold text-red-500">OFF</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <footer class="mt-16 pt-6 border-t border-gray-800 text-center text-gray-600 text-sm">
+            Developed by Your Name | Powered by ESP32 & Firebase
+        </footer>
+    </div>
+
+    <script>
+        // *** 1. ใส่ Config จาก Firebase ของคุณตรงนี้ ***
+        const firebaseConfig = {
+            databaseURL: "https://your-project-id.firebaseio.com/" // ตัวอย่าง: https://my-farm.firebaseio.com/
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // *** 2. ดึงค่า Status (เซนเซอร์) มาโชว์แบบ Real-time ***
+        db.ref('SmartFarm/Status').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if(data) {
+                // อัปเดตตัวเลข
+                document.getElementById('temp').innerText = data.temp;
+                document.getElementById('hum').innerText = data.hum;
+                document.getElementById('soil').innerText = data.soil;
+                
+                // อัปเดตกราฟิกเกจ์วัด (คำนวณ % เพื่อวาดวงกลม)
+                // สมมติอุณหภูมิช่วง 0-50 C
+                let tempPercent = (data.temp / 50) * 100;
+                document.querySelector('.gauge').style.setProperty('--value', tempPercent + '%');
+                
+                // ความชื้นดินช่วง 0-100%
+                document.getElementById('soil-gauge').style.setProperty('--value', data.soil + '%');
+
+                // อัปเดตสถานะการเชื่อมต่อ
+                document.getElementById('status-icon').className = "w-3 h-3 rounded-full bg-green-500";
+                document.getElementById('status-text').innerText = "ออนไลน์";
+            }
+        });
+
+        // *** 3. ดึงสถานะปุ่ม (Control) ปัจจุบันมาเปลี่ยนสีและข้อความ ***
+        db.ref('SmartFarm/Control').on('value', (snapshot) => {
+            const controls = snapshot.val();
+            if(controls) {
+                for(let i=1; i<=4; i++) {
+                    const btn = document.getElementById('btn' + i);
+                    const stateSpan = document.getElementById('state' + i);
+                    const state = controls['R' + i];
+                    
+                    if(state == 1) {
+                        stateSpan.innerText = "ON";
+                        stateSpan.className = "font-bold text-farm-green";
+                        btn.classList.replace('bg-gray-800', 'bg-green-950');
+                        btn.classList.replace('border-gray-700', 'border-farm-green');
+                    } else {
+                        stateSpan.innerText = "OFF";
+                        stateSpan.className = "font-bold text-red-500";
+                        btn.classList.replace('bg-green-950', 'bg-gray-800');
+                        btn.classList.replace('border-farm-green', 'border-gray-700');
+                    }
+                }
+            }
+        });
+
+        // *** 4. ฟังก์ชันคลิกปุ่มเพื่อสลับสถานะ (Toggle Relay) ***
+        function toggleRelay(num) {
+            const ref = db.ref('SmartFarm/Control/R' + num);
+            ref.once('value').then(snapshot => {
+                // อ่านค่าปัจจุบัน ถ้าเป็น 1 ให้เซตเป็น 0, ถ้าเป็น 0 ให้เซตเป็น 1
+                ref.set(snapshot.val() == 1 ? 0 : 1);
+            });
+        }
+    </script>
+</body>
+</html>
